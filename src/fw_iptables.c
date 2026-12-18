@@ -81,8 +81,14 @@ _iptables_check_mark_masking()
 {
 	/* See if kernel supports mark or-ing */
 	fw_quiet = 1; /* do it quietly */
+	/* The test rules are deleted by their full specification, not by position:
+	 * if another program (e.g. a firewall reload) inserts a rule at position 1
+	 * in between, "-D PREROUTING 1" deletes that rule and leaves the test rule,
+	 * which then marks every packet as blocked. Remove such leftovers first. */
+	while (0 == iptables_do_command("-t mangle -D PREROUTING -j MARK --or-mark 0x%x", FW_MARK_BLOCKED));
+	while (0 == iptables_do_command("-t filter -D FORWARD -m mark --mark 0x%x/0x%x -j REJECT", FW_MARK_BLOCKED, FW_MARK_MASK));
 	if (0 == iptables_do_command("-t mangle -I PREROUTING 1 -j MARK --or-mark 0x%x", FW_MARK_BLOCKED)) {
-		iptables_do_command("-t mangle -D PREROUTING 1"); /* delete test rule we just inserted */
+		iptables_do_command("-t mangle -D PREROUTING -j MARK --or-mark 0x%x", FW_MARK_BLOCKED); /* delete test rule we just inserted */
 		debug(LOG_DEBUG, "Kernel supports --or-mark.");
 		markop = "--or-mark";
 	} else {
@@ -92,7 +98,7 @@ _iptables_check_mark_masking()
 
 	/* See if kernel supports mark masking */
 	if (0 == iptables_do_command("-t filter -I FORWARD 1 -m mark --mark 0x%x/0x%x -j REJECT", FW_MARK_BLOCKED, FW_MARK_MASK)) {
-		iptables_do_command("-t filter -D FORWARD 1"); /* delete test rule we just inserted */
+		iptables_do_command("-t filter -D FORWARD -m mark --mark 0x%x/0x%x -j REJECT", FW_MARK_BLOCKED, FW_MARK_MASK); /* delete test rule we just inserted */
 		debug(LOG_DEBUG, "Kernel supports mark masking.");
 		char *tmp = NULL;
 		safe_asprintf(&tmp,"/0x%x",FW_MARK_MASK);
